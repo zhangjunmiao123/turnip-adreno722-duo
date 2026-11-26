@@ -1,0 +1,68 @@
+name: Duo CPU-Tuned Build
+
+# Manual build: same Mesa commit as Turnip Duo v5.1, only the compiler
+# CPU flags differ. Isolates the CPU-side tuning as the single variable.
+on:
+  workflow_dispatch:
+    inputs:
+      cpu_flags:
+        description: 'ANDROID_CPU_FLAGS (space separated clang flags)'
+        required: false
+        default: '-O3 -mcpu=cortex-a720'
+      mesa_ref:
+        description: 'Mesa commit / branch'
+        required: false
+        default: '74920caaa0bed55313e7af00036c61515621913b'
+      version:
+        description: 'BUILD_VERSION'
+        required: false
+        default: '6.0-cpu'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Prepare environment
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends \
+          build-essential flex bison glslang-tools ninja-build zip unzip pkg-config python3-pip
+        sudo python3 -m pip install --quiet --break-system-packages meson mako packaging pyyaml
+        meson --version
+
+    - name: Cache Android NDK
+      uses: actions/cache@v4
+      with:
+        path: turnip_workdir/android-ndk-r29
+        key: ndk-android-ndk-r29
+
+    - name: Build
+      env:
+        BUILD_VERSION: ${{ inputs.version }}
+        BUILD_TARGET: android
+        MESA_REF: ${{ inputs.mesa_ref }}
+        NDK_VERSION: android-ndk-r29
+        ANDROID_NDK_HOME: ''
+        ANDROID_CPU_FLAGS: ${{ inputs.cpu_flags }}
+        ZIP_PREFIX: Turnip-Duo-cpu
+        DRIVER_NAME: Turnip Duo CPU-tuned
+        DRIVER_DESCRIPTION: 'Turnip for Retroid Pocket Duo (Adreno 722), CPU flags tuned'
+        DRIVER_AUTHOR: 'vauzi, Duo tuning by sherft2607, cpu flags build'
+      run: |
+        echo "CPU flags: ${ANDROID_CPU_FLAGS}"
+        bash ./turnip_builder.sh 2>&1 | tee build.log
+
+    - name: Upload artifact
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: turnip-duo-cpu
+        path: |
+          out/
+          build.log
+        if-no-files-found: error
