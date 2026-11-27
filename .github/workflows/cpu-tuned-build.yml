@@ -1,14 +1,17 @@
 name: Duo CPU-Tuned Build
 
-# Manual build: same Mesa commit as Turnip Duo v5.1, only the compiler
-# CPU flags differ. Isolates the CPU-side tuning as the single variable.
+# Manual build. Two knobs:
+#   cpu_flags : extra clang flags. Empty = plain build (meson defaults).
+#   mesa_ref  : Mesa commit / branch.
+# Patches come from the checked-out ref, so building the 5.1 tag reproduces
+# the Duo v5.1 patch set.
 on:
   workflow_dispatch:
     inputs:
       cpu_flags:
-        description: 'ANDROID_CPU_FLAGS (space separated clang flags)'
+        description: 'Extra clang flags (leave empty for a plain build)'
         required: false
-        default: '-O3 -mcpu=cortex-a720'
+        default: ''
       mesa_ref:
         description: 'Mesa commit / branch'
         required: false
@@ -16,7 +19,7 @@ on:
       version:
         description: 'BUILD_VERSION'
         required: false
-        default: '6.0-cpu'
+        default: '7.0-test'
 
 jobs:
   build:
@@ -49,19 +52,24 @@ jobs:
         NDK_VERSION: android-ndk-r29
         ANDROID_NDK_HOME: ''
         ANDROID_CPU_FLAGS: ${{ inputs.cpu_flags }}
-        ZIP_PREFIX: Turnip-Duo-cpu
-        DRIVER_NAME: Turnip Duo CPU-tuned
-        DRIVER_DESCRIPTION: 'Turnip for Retroid Pocket Duo (Adreno 722), CPU flags tuned'
-        DRIVER_AUTHOR: 'vauzi, Duo tuning by sherft2607, cpu flags build'
+        ZIP_PREFIX: Turnip-Duo-test
+        DRIVER_NAME: Turnip Duo test
+        DRIVER_DESCRIPTION: 'Turnip for Retroid Pocket Duo (Adreno 722), build experiment'
+        DRIVER_AUTHOR: 'vauzi, Duo tuning by sherft2607, experiment build'
       run: |
-        echo "CPU flags: ${ANDROID_CPU_FLAGS}"
+        echo "CPU flags: [${ANDROID_CPU_FLAGS}]"
         bash ./turnip_builder.sh 2>&1 | tee build.log
+
+    - name: Show applied patches
+      if: always()
+      run: |
+        if [ -f out/patches-base.txt ]; then echo "### Applied patches"; cat out/patches-base.txt; fi
 
     - name: Upload artifact
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: turnip-duo-cpu
+        name: turnip-test
         path: |
           out/
           build.log
