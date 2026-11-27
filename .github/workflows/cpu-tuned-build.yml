@@ -1,0 +1,76 @@
+name: Duo CPU-Tuned Build
+
+# Manual build. Two knobs:
+#   cpu_flags : extra clang flags. Empty = plain build (meson defaults).
+#   mesa_ref  : Mesa commit / branch.
+# Patches come from the checked-out ref, so building the 5.1 tag reproduces
+# the Duo v5.1 patch set.
+on:
+  workflow_dispatch:
+    inputs:
+      cpu_flags:
+        description: 'Extra clang flags (leave empty for a plain build)'
+        required: false
+        default: ''
+      mesa_ref:
+        description: 'Mesa commit / branch'
+        required: false
+        default: '74920caaa0bed55313e7af00036c61515621913b'
+      version:
+        description: 'BUILD_VERSION'
+        required: false
+        default: '7.0-test'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Prepare environment
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends \
+          build-essential flex bison glslang-tools ninja-build zip unzip pkg-config python3-pip
+        sudo python3 -m pip install --quiet --break-system-packages meson mako packaging pyyaml
+        meson --version
+
+    - name: Cache Android NDK
+      uses: actions/cache@v4
+      with:
+        path: turnip_workdir/android-ndk-r29
+        key: ndk-android-ndk-r29
+
+    - name: Build
+      env:
+        BUILD_VERSION: ${{ inputs.version }}
+        BUILD_TARGET: android
+        MESA_REF: ${{ inputs.mesa_ref }}
+        NDK_VERSION: android-ndk-r29
+        ANDROID_NDK_HOME: ''
+        ANDROID_CPU_FLAGS: ${{ inputs.cpu_flags }}
+        ZIP_PREFIX: Turnip-Duo-test
+        DRIVER_NAME: Turnip Duo test
+        DRIVER_DESCRIPTION: 'Turnip for Retroid Pocket Duo (Adreno 722), build experiment'
+        DRIVER_AUTHOR: 'vauzi, Duo tuning by sherft2607, experiment build'
+      run: |
+        echo "CPU flags: [${ANDROID_CPU_FLAGS}]"
+        bash ./turnip_builder.sh 2>&1 | tee build.log
+
+    - name: Show applied patches
+      if: always()
+      run: |
+        if [ -f out/patches-base.txt ]; then echo "### Applied patches"; cat out/patches-base.txt; fi
+
+    - name: Upload artifact
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: turnip-test
+        path: |
+          out/
+          build.log
+        if-no-files-found: error
